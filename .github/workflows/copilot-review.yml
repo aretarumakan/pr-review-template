@@ -1,0 +1,40 @@
+# ============================================================
+# PR が来たら、Copilot をレビュアーに指定する（このリポジトリの Actions はこれ 1 本だけ）
+#
+#   Event : pull_request_target（PR が出た・コミットが積まれた・再オープン）
+#   Job   : request（1 つだけ）
+#   Step  : Copilot をレビュアーに指定する（1 つだけ）
+#
+# ■ レビューの中身は Copilot が GitHub 上で PR を読んで書きます。
+#   このワークフローは「Copilot を呼ぶ」だけで、生徒のコードを取り出しません（checkout なし）。
+#   だから鍵（TEACHER_TOKEN）を持っていても、生徒のコードに鍵を盗まれる心配がありません。
+#
+# ■ なぜ pull_request ではなく pull_request_target なのか
+#   フォークからの PR で pull_request を使うと、Secrets（鍵）が渡りません。
+#   pull_request_target は「教員リポジトリ側の設定で」動くので鍵が渡ります。
+#   その代わり、生徒のコードを checkout して実行するのは絶対に禁止です（よくある事故）。
+# ============================================================
+name: Copilot にレビューを頼む
+
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened]
+
+# GITHUB_TOKEN は使わない（Copilot は先生のトークンで呼ぶ）ので、権限はすべてなし
+permissions: {}
+
+jobs:
+  request:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    env:
+      # 先生のトークン。Settings → Secrets and variables → Actions に登録する。
+      # レビューは「このトークンの持ち主が依頼した」扱いになり、その人の Copilot 枠で動く。
+      GH_TOKEN: ${{ secrets.TEACHER_TOKEN }}
+      # 値は env: に入れ、run: の中ではシェル変数として使う（シェルインジェクション対策）
+      PR_URL: ${{ github.event.pull_request.html_url }}
+
+    steps:
+      # Copilot をレビュアーに指定する。コミットが積まれるたびに頼み直す。
+      - name: Copilot をレビュアーに指定する
+        run: gh pr edit "$PR_URL" --add-reviewer @copilot
